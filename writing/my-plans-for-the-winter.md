@@ -1,0 +1,3 @@
+# my plans for the winter
+
+when my first semester at my new home got over, i realised, i need to lock out and explore things for the fun of it; so far, i have been busy with preparation of my final viva before my semester ends. post this absolutely horror of a semester, i'm hoping to explore FPGA (at least basics of it), some drone control courses, and possibly Python to make sure i have good command over one language before semester two begins. 
