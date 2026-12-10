@@ -1,0 +1,27 @@
+@font-face{font-family:UnifrakturMaguntia;src:url('fonts/UnifrakturMaguntia.ttf') format('truetype');font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(135deg,#dce2df,#abb7b4);color:#384642;font-family:'Palatino Linotype','Book Antiqua',Palatino,'P052',Georgia,serif}
+.cave-only{display:grid;place-items:center}
+.cave-banner{width:min(680px,100%);padding:40px 0;display:grid;place-items:center}
+.cave-window,.room-window,.post-window{overflow:hidden;border:1px solid #7c8581;border-radius:5px;background:#f4f2e8;box-shadow:0 4px 12px #0002}
+.cave-window,.cave-rooms{width:min(540px,88%)}
+.cave-titlebar{padding:6px 12px;background:linear-gradient(#e4e5e1,#a7aeaa);border-bottom:1px solid #858d88;color:#303633;font-size:12px;text-align:center}
+.cave-content{display:grid;place-items:center;min-height:180px}
+.cave-opener{border:0;background:transparent;color:#334d49;font:400 clamp(48px,8vw,90px) UnifrakturMaguntia,Georgia,serif;cursor:pointer}
+.cave-opener:hover,.room-window summary:hover{color:#638685}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #537c7c;outline-offset:3px}
+.cave-rooms{margin-top:18px;display:grid;gap:12px}.cave-rooms[hidden]{display:none}
+.room-window summary{list-style:none;cursor:pointer;text-align:center;padding:17px;color:#334d49;font:400 30px UnifrakturMaguntia,Georgia,serif}
+.room-window summary::-webkit-details-marker{display:none}.room-window summary:hover{background:#eceee5}.room-window[open] summary{border-bottom:1px solid #a7b1a9}
+.room-body{padding:18px 22px 22px;font-size:14px;line-height:1.6}.room-body h2,.post-content h1{margin:0 0 8px;font:400 27px UnifrakturMaguntia,Georgia,serif;color:#334d49}.room-body h3{margin:0 0 4px;font:400 22px UnifrakturMaguntia,Georgia,serif}.room-body p{margin:6px 0 12px}.room-body article{padding:12px 0;border-top:1px solid #c4c9bd}.room-body article:last-child{padding-bottom:0}.room-body small,.room-note{color:#68766f}a{color:#456e6d}
+.post-page{display:grid;place-items:center;padding:30px 16px}.post-window{width:min(620px,100%)}.post-content{padding:30px;line-height:1.75}.post-content h1{font-size:40px}.post-content p{margin:16px 0}.post-content a{display:inline-block;margin-top:10px}
+/* Readable old-style serif accompanies the blackletter titles. */
+.room-body, .room-body p, .room-body small, .room-note, .post-content, .post-content p, .post-content a, .cave-titlebar {
+  font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, 'P052', Georgia, serif;
+  letter-spacing: 0.01em;
+}
+.room-body, .post-content { font-size: 15px; line-height: 1.75; }
+.post-content a { font: 400 22px UnifrakturMaguntia, Georgia, serif; }
+@font-face{font-family:'IM Fell English';src:url('fonts/IMFellEnglish.ttf') format('truetype');font-display:swap}
+.room-body,.room-body p,.room-body small,.room-note,.post-content,.post-content p,.cave-titlebar{font-family:'IM Fell English',Georgia,serif}
+.room-body,.post-content{font-size:17px;line-height:1.65}
