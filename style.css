@@ -27,3 +27,5 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #53
 .room-body,.post-content{font-size:17px;line-height:1.65}
 
 .exploring-note { border-top: 1px solid #c4c9bd; padding-top: 12px; color: #607970; }
+
+.spotify-embed { display: block; border: 0; border-radius: 5px; max-width: 100%; }
