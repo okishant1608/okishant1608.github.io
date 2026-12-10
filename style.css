@@ -25,3 +25,5 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #53
 @font-face{font-family:'IM Fell English';src:url('fonts/IMFellEnglish.ttf') format('truetype');font-display:swap}
 .room-body,.room-body p,.room-body small,.room-note,.post-content,.post-content p,.cave-titlebar{font-family:'IM Fell English',Georgia,serif}
 .room-body,.post-content{font-size:17px;line-height:1.65}
+
+.exploring-note { border-top: 1px solid #c4c9bd; padding-top: 12px; color: #607970; }
