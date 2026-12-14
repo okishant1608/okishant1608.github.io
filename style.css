@@ -32,3 +32,4 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #53
 
 .bookmark-category { margin-top: 15px; }
 .bookmark-category > h3 { margin: 0 0 6px; }
+#reset-background{display:block;margin:14px auto 0;padding:5px 10px;background:#121016e6;color:#fff;border:1px solid #aaa;font:16px 'IM Fell English',Georgia,serif;cursor:pointer}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mandelbrot · cave</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="wallpaper.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><h1>mandelbrot</h1><a id="home" href="../../index.html" hidden>back to cave</a></header>
+    <canvas id="screen" width="800" height="600" aria-label="Mandelbrot fractal"></canvas>
+    <form id="controls">
+      <label>centre x<input id="centre-x" type="number" value="-0.5" step="any" required></label>
+      <label>centre y<input id="centre-y" type="number" value="0" step="any" required></label>
+      <label>zoom<input id="zoom" type="number" value="1" min="0.1" step="any" required></label>
+      <label>iterations<input id="iterations" type="number" value="100" min="1" max="2000" required></label>
+      <label>colour<input id="colour" type="color" value="#ff69b4"></label>
+      <footer>
+        <span>click the image to zoom in 2×</span>
+        <button type="reset">reset</button>
+        <button id="render" type="submit">render</button>
+      </footer>
+    </form>
+    <section>
+      <label>wallpaper size
+        <select id="size">
+          <option>1600 × 1200</option><option>1920 × 1080</option>
+          <option>2560 × 1440</option><option>3840 × 2160</option>
+          <option>1080 × 1920</option><option>custom</option>
+        </select>
+      </label>
+      <div id="dimensions" hidden>
+        <label>width<input id="width" type="number" min="64" max="8192" value="1600" required></label>
+        <label>height<input id="height" type="number" min="64" max="8192" value="1200" required></label>
+      </div>
+      <button id="download">download png</button>
+      <button id="apply">set as cave background</button>
+    </section>
+    <section>
+      <button id="save">save preset</button>
+      <select id="presets" aria-label="saved presets"><option value="">saved presets</option></select>
+      <button id="delete" disabled>delete</button>
+      <button id="share">copy link</button>
+    </section>
+    <input id="link" readonly hidden aria-label="share link">
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>
