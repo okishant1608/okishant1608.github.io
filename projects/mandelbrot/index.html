@@ -11,7 +11,40 @@
 <body>
   <main>
     <header><h1>mandelbrot</h1><a id="home" href="../../index.html" hidden>back to cave</a></header>
+    <nav aria-label="wallpaper format">
+      <button data-mode="desktop" aria-pressed="true">desktop</button>
+      <button data-mode="phone" aria-pressed="false">phone</button>
+      <button data-mode="custom" aria-pressed="false">custom</button>
+    </nav>
+    <div id="workspace">
+    <div id="stage"><div id="frame">
     <canvas id="screen" width="800" height="600" aria-label="Mandelbrot fractal"></canvas>
+      <time id="clock" hidden></time>
+    </div></div>
+    <div id="panel">
+    <section id="format">
+      <label id="sizes">wallpaper size
+        <select id="size"></select>
+      </label>
+      <button id="match" title="Estimate resolution from this screen and its pixel ratio">match my screen</button>
+      <div id="dimensions" hidden>
+        <label>width<input id="width" type="number" min="64" max="8192" value="1600" required></label>
+        <label>height<input id="height" type="number" min="64" max="8192" value="1200" required></label>
+      </div>
+    </section>
+    <section id="phone-tools" hidden>
+      <label>portrait views
+        <select id="scene">
+          <option value="">current view</option>
+          <option value="island">island</option>
+          <option value="valley">seahorse valley</option>
+          <option value="lightning">lightning</option>
+          <option value="moon">rising moon</option>
+        </select>
+      </label>
+      <label id="toggle"><input type="checkbox" id="show-clock"> preview clock</label>
+      <div id="move">move image <button id="up">up</button><button id="down">down</button></div>
+    </section>
     <form id="controls">
       <label>centre x<input id="centre-x" type="number" value="-0.5" step="any" required></label>
       <label>centre y<input id="centre-y" type="number" value="0" step="any" required></label>
@@ -25,17 +58,6 @@
       </footer>
     </form>
     <section>
-      <label>wallpaper size
-        <select id="size">
-          <option>1600 × 1200</option><option>1920 × 1080</option>
-          <option>2560 × 1440</option><option>3840 × 2160</option>
-          <option>1080 × 1920</option><option>custom</option>
-        </select>
-      </label>
-      <div id="dimensions" hidden>
-        <label>width<input id="width" type="number" min="64" max="8192" value="1600" required></label>
-        <label>height<input id="height" type="number" min="64" max="8192" value="1200" required></label>
-      </div>
       <button id="download">download png</button>
       <button id="apply">set as cave background</button>
     </section>
@@ -47,6 +69,7 @@
     </section>
     <input id="link" readonly hidden aria-label="share link">
     <p id="status" role="status"></p>
+    </div></div>
   </main>
 </body>
 </html>

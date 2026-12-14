@@ -1,6 +1,6 @@
 * { box-sizing: border-box }
 body { background:#100e11; color:#eee7ec; font:14px monospace; margin:0; padding:2vh 10px; color-scheme:dark }
-main { margin:auto; max-width:min(820px, 100vh); background:#242126; border:1px solid #69616c; padding:8px }
+main { margin:auto; max-width:820px; background:#242126; border:1px solid #69616c; padding:8px }
 header, footer { display:flex; align-items:center; gap:8px }
 header { background:#413743; justify-content:space-between; padding:6px 10px }
 h1 { margin:0; font: bold 16px monospace }
@@ -30,3 +30,31 @@ select { max-width:100%; font:inherit; background:#151316; border:1px solid #706
 button:disabled { opacity:.55; cursor:default }
 canvas { max-height:62vh; width:auto; max-width:100%; margin:auto }
 #reset-background { display:block; margin:10px auto 2px }
+[hidden] { display:none !important }
+nav { display:flex; margin:10px 0; gap:4px }
+nav button { flex:1; padding:7px 0 }
+nav button[aria-pressed=true] { background:#513749; color:#ffd2ea; border-color:#dd94bd }
+#stage { display:grid; place-items:center; background:#171518; min-width:0 }
+#frame { position:relative; max-width:100% }
+#clock { position:absolute; inset:10% 0 auto; text-align:center; color:white; font:bold 20cqw/1 sans-serif; letter-spacing:-.06em; text-shadow:0 1px 10px #0008; pointer-events:none }
+#panel { min-width:0 }
+#format { align-items:end }
+#toggle { display:flex; gap:6px; align-items:center; min-height:32px }
+#toggle input { width:auto; height:auto; accent-color:#ffaad5 }
+#move { display:flex; align-items:center; gap:6px; font-size:12px; width:100% }
+#move button { font-size:14px }
+.phone #frame { container-type:inline-size; width:min(100%,var(--phone-width)); overflow:hidden; border-radius:12% / 6%; outline:3px solid #635962; box-shadow:0 0 0 6px #090809 }
+.phone #stage { padding:14px }
+.phone canvas { width:100%; max-height:none }
+.phone #workspace { display:grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 1.5fr); gap:10px }
+.phone form { grid-template-columns:1fr 1fr; }
+.phone #format { border-top:none; padding-top:0 }
+.phone #render, #download { background:#ffaad5; color:#211221 }
+@media(max-width:700px) {
+  .phone #workspace { display:block }
+  .phone #format { padding-top:12px }
+  .phone #frame { max-width:calc(var(--phone-width) * .8) }
+  #panel form { grid-template-columns:1fr 1fr }
+  input, select { font-size:16px }
+  #format button, #apply, #download { padding-inline:7px }
+}

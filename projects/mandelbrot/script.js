@@ -6,9 +6,94 @@ const presetKey = "cave.mandelbrot.presets.v1";
 const inCave = location.pathname.includes("/projects/mandelbrot/");
 get("home").hidden = !inCave;
 
+const formats = {
+  desktop: [[1600,1200], [1920,1080], [2560,1440], [3840,2160]],
+  phone: [[1080,2400,"android"], [1080,1920,"standard"], [1440,3200,"android hd"], [1179,2556,"iphone"]]
+};
+const scenes = {
+  island: [-0.5, 0.6, 0.36, 40],
+  valley: [-0.743643887, 0.131826, 1000, 600],
+  lightning: [-0.1011, 0.9563, 80, 100],
+  moon: [-0.16, 1.1, 1.6, 60]
+};
+let mode = "desktop";
+const lastSize = {desktop:[1600,1200], phone:[1080,2400], custom:[1600,1200]};
+
+function inferredMode(w,h) {
+  return Object.keys(formats).find(key => formats[key].some(([a,b]) => a===w && b===h)) || "custom";
+}
+
+function setFormat(next, w, h) {
+  mode = next;
+  lastSize[mode] = [w,h];
+  const phone = mode === "phone";
+  document.querySelector("main").classList.toggle("phone", phone);
+  document.querySelectorAll("[data-mode]").forEach(button =>
+    button.setAttribute("aria-pressed", button.dataset.mode === mode));
+  get("phone-tools").hidden = !phone;
+  get("clock").hidden = !phone || !get("show-clock").checked;
+  get("sizes").hidden = mode === "custom";
+  get("dimensions").hidden = mode !== "custom";
+  const options = (formats[mode] || []).map(([a,b,name]) =>
+    new Option((name ? name + " · " : "") + a + " × " + b, a + "x" + b));
+  get("size").replaceChildren(...options);
+  const value = w + "x" + h;
+  if (phone && inferredMode(w,h) !== "phone")
+    get("size").add(new Option("custom · " + w + " × " + h, value));
+  get("size").value = value;
+  get("width").value = w;
+  get("height").value = h;
+  get("frame").style.setProperty("--phone-width", (65*w/h) + "vh");
+}
+
+function updateClock() {
+  get("clock").textContent = new Date().toLocaleTimeString([], {
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+  });
+}
+updateClock();
+setInterval(updateClock, 15000);
+get("show-clock").onchange = () => { get("clock").hidden = !get("show-clock").checked; };
+get("scene").onchange = () => {
+  const scene = scenes[get("scene").value];
+  if (!scene) return;
+  ["centre-x","centre-y","zoom","iterations"].forEach((id,i) => get(id).value = scene[i]);
+  draw();
+};
+function move(direction) {
+  const y = get("centre-y");
+  y.value = y.valueAsNumber + direction * 0.16 / get("zoom").valueAsNumber;
+  get("scene").value = "";
+  draw();
+}
+get("up").onclick = () => move(-1);
+get("down").onclick = () => move(1);
+document.querySelectorAll("[data-mode]").forEach(button => {
+  button.onclick = () => {
+    if (mode === button.dataset.mode) return;
+    if (mode === "custom" && valid(settings())) lastSize.custom = [settings().w, settings().h];
+    const next = button.dataset.mode;
+    setFormat(next, ...lastSize[next]);
+    draw();
+  };
+});
+get("size").onchange = () => {
+  setFormat(mode, ...get("size").value.split("x").map(Number));
+  draw();
+};
+get("match").onclick = () => {
+  let w = Math.round(screen.width * devicePixelRatio);
+  let h = Math.round(screen.height * devicePixelRatio);
+  if (mode === "phone" && w > h) [w,h] = [h,w];
+  if (!valid({...defaults,w,h})) return notify("Estimated " + w + " × " + h + " exceeds export limits. Choose a smaller size.");
+  setFormat(mode === "phone" ? "phone" : "custom", w, h);
+  draw();
+};
+setFormat("desktop",1600,1200);
+
 function settings() {
   return {
-    x: get("centre-x").valueAsNumber, y: get("centre-y").valueAsNumber,
+    mode, x: get("centre-x").valueAsNumber, y: get("centre-y").valueAsNumber,
     zoom: get("zoom").valueAsNumber, iterations: get("iterations").valueAsNumber,
     colour: get("colour").value, w: get("width").valueAsNumber, h: get("height").valueAsNumber
   };
@@ -27,11 +112,10 @@ function restore(s) {
   get("centre-x").value = s.x;
   get("centre-y").value = s.y;
   for (const key of ["zoom","iterations","colour"]) get(key).value = s[key];
-  get("width").value = s.w;
-  get("height").value = s.h;
-  get("size").value = s.w + " × " + s.h;
-  if (!get("size").value) get("size").value = "custom";
-  get("dimensions").hidden = get("size").value !== "custom";
+  const next = s.mode === "custom" || (s.mode === "phone" && s.w <= s.h)
+    ? s.mode : inferredMode(s.w,s.h);
+  setFormat(next, s.w, s.h);
+  get("scene").value = "";
 }
 
 const defaults = settings();
@@ -52,6 +136,7 @@ function png(frame) {
 // Preview and export share the same framing. Only the pixel count changes.
 function draw(action = "preview") {
   if (!controls.reportValidity()) return;
+  get("link").hidden = true;
   const s = settings();
   if (!valid(s)) return notify("Use 64–8192 pixels per side, up to 16,777,216 pixels in total.");
   const current = ++ticket;
@@ -94,9 +179,11 @@ function draw(action = "preview") {
   worker.postMessage({...s, w, h});
 }
 
+controls.oninput = () => get("scene").value = "";
 controls.onsubmit = event => { event.preventDefault(); draw(); };
 controls.onreset = event => {
   event.preventDefault();
+  get("show-clock").checked = false;
   restore(defaults);
   get("presets").value = "";
   get("delete").disabled = true;
@@ -104,17 +191,9 @@ controls.onreset = event => {
   history.replaceState(null, "", location.pathname);
   draw();
 };
-get("size").onchange = () => {
-  const custom = get("size").value === "custom";
-  get("dimensions").hidden = !custom;
-  if (custom) return;
-  const [w,h] = get("size").value.split(" × ");
-  get("width").value = w;
-  get("height").value = h;
-  draw();
-};
 canvas.onclick = event => {
   if (!view) return;
+  get("scene").value = "";
   const rect = canvas.getBoundingClientRect();
   const step = 2 / (view.zoom * rect.height);
   get("centre-x").value = view.x + (event.clientX - rect.left - rect.width/2)*step;
@@ -195,7 +274,7 @@ const params = new URLSearchParams(location.search);
 if (params.has("zoom")) {
   const s = {};
   for (const key of Object.keys(defaults))
-    s[key] = key === "colour" ? params.get(key) : Number(params.get(key) ?? NaN);
+    s[key] = ["colour","mode"].includes(key) ? params.get(key) : Number(params.get(key) ?? NaN);
   if (valid(s)) restore(s);
 }
 draw();
