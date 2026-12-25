@@ -1,0 +1,19 @@
+name: Check cave
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-markdown python3-bs4 imagemagick source-highlight
+      - name: Check the committed website and test the importer on disposable notes
+        run: |
+          /usr/bin/python3 cave-publish check --static
+          /usr/bin/python3 _tools/test_workflow.py -v
+          for f in script.js projects/mandelbrot/*.js; do node --check "$f"; done
+          node -e "new WebAssembly.Module(require('fs').readFileSync('projects/mandelbrot/mandelbrot.wasm'))"

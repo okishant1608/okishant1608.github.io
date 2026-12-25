@@ -33,3 +33,10 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #53
 .bookmark-category { margin-top: 15px; }
 .bookmark-category > h3 { margin: 0 0 6px; }
 #reset-background{display:block;margin:14px auto 0;padding:5px 10px;background:#121016e6;color:#fff;border:1px solid #aaa;font:16px 'IM Fell English',Georgia,serif;cursor:pointer}
+
+/* Only new Markdown pages need to contain wide diagrams and code. */
+.post-window.entry{min-width:0;max-width:calc(100vw - 32px);overflow-wrap:anywhere}
+.entry img{max-width:100%;height:auto}
+.entry pre,.entry table,.entry mjx-container{display:block;overflow-x:auto}
+.entry pre{background:#eceee5;padding:12px;tab-size:4}
+.entry .prose a,.entry small a{display:inline;font:inherit;margin:0}

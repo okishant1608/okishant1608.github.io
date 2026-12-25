@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Local entry point. Only the publish command can commit or push."""
+
+import argparse
+import difflib
+import functools
+import hashlib
+import http.server
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "_tools"))
+from content import FOLDERS, new, require, setup
+from render import build, validate
+
+CONFIG = Path.home() / ".config/cave-publish/website"
+MANIFEST = "_tools/output.json"
+FIXED = {"index.html", "feed.xml", "sitemap.xml"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).rstrip("\n")
+
+
+def safe(name):
+    path = ROOT / name
+    require(
+        path.is_relative_to(ROOT)
+        and ".." not in path.parts
+        and all(not p.is_symlink() for p in [path, *path.parents]),
+        "Unsafe path " + name,
+    )
+    return path
+
+
+def static():
+    names = ["index.html", "style.css", "script.js", "feed.xml", "sitemap.xml"]
+    for folder in ("fonts", "posts", "projects", "entries"):
+        for path in safe(folder).rglob("*"):
+            name = str(path.relative_to(ROOT))
+            require(not path.is_symlink(), "Unsafe path " + name)
+            if path.is_file() and not any(p.startswith(".") for p in Path(name).parts):
+                names.append(name)
+    return {name: safe(name).read_bytes() for name in names if safe(name).is_file()}
+
+
+def manifest(files):
+    return {
+        p: hashlib.sha256(b).hexdigest()
+        for p, b in files.items()
+        if p.startswith("entries/") or p in ("feed.xml", "sitemap.xml")
+    }
+
+
+def verify(old):
+    if safe(MANIFEST).is_file():
+        require(
+            manifest(old) == json.loads(safe(MANIFEST).read_text()),
+            "Generated files differ from output.json. Inspect git status and restore them first.",
+        )
+    else:
+        require(not manifest(old), "Unmanaged files in output area")
+
+
+def plan(root, old):
+    verify(old)
+    generated = build(root, old["index.html"].decode())
+    result = {p: b for p, b in old.items() if not p.startswith("entries/")}
+    result.update(generated)
+    validate(result, fix=True)
+    result[MANIFEST] = (json.dumps(manifest(result), sort_keys=True, indent=2) + "\n").encode()
+    if safe(MANIFEST).exists():
+        old[MANIFEST] = safe(MANIFEST).read_bytes()
+    changes = sorted(p for p in old.keys() | result.keys() if old.get(p) != result.get(p))
+    for p in changes:
+        print("remove" if p not in result else "modify" if p in old else "add", p)
+    if not changes:
+        print("Local output is current.")
+    return result, changes
+
+
+def confirm(word):
+    require(input(f"Type {word} to continue: ") == word, "Cancelled.")
+
+
+def sync(result, changes):
+    if any(p not in result for p in changes):
+        confirm("REMOVE")
+    for p in sorted(changes, key=lambda p: p == MANIFEST):
+        path = safe(p)
+        if p not in result:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            tmp.write(result[p])
+        os.replace(tmp.name, path)
+        path.chmod(0o644)
+
+
+def offline(files):
+    # file:// browsers need explicit index filenames and relative URLs.
+    from urllib.parse import urljoin, urlsplit
+
+    from bs4 import BeautifulSoup
+
+    tmp = Path(tempfile.mkdtemp(prefix="cave-preview-"))
+    for name, data in files.items():
+        if name == MANIFEST:
+            continue
+        path = tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if name.endswith(".html"):
+            soup = BeautifulSoup(data, "html.parser")
+            for tag in soup.select("[href],[src]"):
+                attr = "href" if tag.has_attr("href") else "src"
+                url = urlsplit(urljoin("/" + name, tag[attr]))
+                if url.scheme or url.netloc:
+                    continue
+                target = url.path.lstrip("/")
+                if not target or target.endswith("/"):
+                    target += "index.html"
+                tag[attr] = os.path.relpath(tmp / target, path.parent) + (
+                    "#" + url.fragment if url.fragment else ""
+                )
+            data = str(soup).encode()
+        path.write_bytes(data)
+    print((tmp / "index.html").as_uri())
+
+
+def preview(files, port):
+    with tempfile.TemporaryDirectory() as tmp:
+        for p, data in files.items():
+            if p == MANIFEST:
+                continue
+            path = Path(tmp) / p
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=tmp)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
+            print(f"http://127.0.0.1:{port}/  Ctrl-C to stop", flush=True)
+            server.serve_forever()
+
+
+def publish(result, changes, selected):
+    require(git("branch", "--show-current") == "main", "Merge reviewed code into main first.")
+    require(
+        git("rev-parse", "HEAD") == git("rev-parse", "origin/main"),
+        "Review local commits or fast-forward main first.",
+    )
+    require(not git("diff", "--cached", "--name-only"), "Review staged files first.")
+    require(
+        git("remote", "get-url", "--push", "--all", "origin")
+        in (
+            "https://github.com/okishant1608/okishant1608.github.io.git",
+            "git@github.com:okishant1608/okishant1608.github.io.git",
+        ),
+        "Check origin URL.",
+    )
+    # Only stage exact output paths. Include previously synced but uncommitted files.
+    managed = set(manifest(result)) | FIXED | {MANIFEST}
+    managed.update(git("ls-tree", "-r", "--name-only", "HEAD", "entries").splitlines())
+    for p in selected:
+        require(
+            p in result and p not in managed - {"index.html"}, "Select a static site file: " + p
+        )
+        managed.add(p)
+    if "index.html" not in selected:
+        from render import block
+
+        def manual(home):
+            for name in ("projects", "resources", "larp"):
+                home = block(home, name, "")
+            return home
+
+        require(
+            manual(git("show", "HEAD:index.html"))
+            == manual(result["index.html"].decode().rstrip("\n")),
+            "Manual homepage changes detected. Include --site index.html",
+        )
+    tracked = set(git("ls-files", "-z").split("\0"))
+    unselected = set(result) - tracked - managed
+    require(
+        not unselected,
+        "Review new site files and include them with --site: " + str(sorted(unselected)),
+    )
+    paths = []
+    for p in sorted(managed):
+        before = subprocess.check_output(["git", "show", "HEAD:" + p]) if p in tracked else None
+        after = result.get(p)
+        if after == before:
+            continue
+        paths.append(p)
+        print("Publish", p)
+        if p.endswith(
+            (".html", ".css", ".xml", ".json", ".js", ".md", ".txt")
+        ) and not p.startswith("entries/math/"):
+            print(
+                "".join(
+                    difflib.unified_diff(
+                        (before or b"").decode().splitlines(True),
+                        (after or b"").decode().splitlines(True),
+                    )
+                )
+            )
+    require(paths, "Nothing to publish.")
+    for p in paths:
+        if p in result and p.endswith((".html", ".css", ".js", ".xml", ".txt", ".md", ".json")):
+            require(str(Path.home()).encode() + b"/" not in result[p], "Personal path in " + p)
+    require(
+        not (set(git("diff", "--name-only").splitlines()) - managed),
+        "Review unrelated tracked edits before publishing.",
+    )
+    print("Destination: origin/main. Uploading marked notes and selected edits.")
+    if any(p not in result for p in paths) and not any(p not in result for p in changes):
+        confirm("REMOVE")
+    confirm("COMMIT")
+    sync(result, changes)
+    for p in paths:
+        require(
+            (safe(p).read_bytes() if safe(p).exists() else None) == result.get(p),
+            "Output changed since review",
+        )
+    git("add", "-A", "--", *paths)
+    require(
+        set(git("diff", "--cached", "--no-renames", "--name-only", "-z").strip("\0").split("\0"))
+        == set(paths),
+        "Review staged files.",
+    )
+    print(git("commit", "-m", "Update cave", "--", *paths))
+    confirm("PUSH")
+    subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+
+
+def main():
+    os.chdir(ROOT)
+    os.environ["GIT_LITERAL_PATHSPECS"] = "1"
+    parser = argparse.ArgumentParser(description=__doc__)
+    cmds = parser.add_subparsers(dest="cmd", required=True)
+    cmds.add_parser("setup").add_argument("website", type=Path)
+    add = cmds.add_parser("new", help="Create a private Obsidian draft")
+    add.add_argument("kind", choices=[*FOLDERS, "larp"])
+    add.add_argument("title", nargs="?", default="")
+    view = cmds.add_parser("preview")
+    view.add_argument("--port", type=int, default=8000)
+    view.add_argument("--files", action="store_true")
+    cmds.add_parser("sync").add_argument("--dry-run", action="store_true")
+    cmds.add_parser("edit", help="Open a static site file in Neovim").add_argument(
+        "file", nargs="?", default="index.html"
+    )
+    cmds.add_parser("status", help="List draft notes, changes and Git status")
+    cmds.add_parser("check").add_argument("--static", action="store_true")
+    cmds.add_parser("publish", help="Review, commit and push approved changes").add_argument(
+        "--site", nargs="+", default=[], metavar="FILE"
+    )
+    cmds.add_parser("repo").add_argument("name", help="owner/repository")
+    args = parser.parse_args()
+    if args.cmd == "edit":
+        require(
+            args.file in static()
+            and not args.file.startswith("entries/")
+            and args.file.endswith((".html", ".css", ".js")),
+            "Choose an existing HTML, CSS or JS file",
+        )
+        return subprocess.run(["nvim", "--", args.file], check=True)
+    if args.cmd == "setup":
+        require(args.website.is_absolute(), "Use an absolute Website path")
+        setup(args.website)
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text(str(args.website) + "\n")
+        CONFIG.chmod(0o600)
+        return
+    if args.cmd == "repo":
+        import re
+
+        require(re.fullmatch(r"[\w-]+/[\w.-]+", args.name), "Use owner/repository")
+        with urllib.request.urlopen("https://api.github.com/repos/" + args.name, timeout=10) as r:
+            info = json.load(r)
+        require(info["private"] is False, "Public repositories only")
+        for k, v in {
+            "repository": info["html_url"],
+            "description": info["description"] or "",
+            "technologies": [info["language"]] if info["language"] else [],
+        }.items():
+            print(k + ": " + json.dumps(v))
+        return
+    if args.cmd == "check" and args.static:
+        files = static()
+        verify(files)
+        validate(files)
+        print("Static site OK")
+        return
+    value = os.environ.get("CAVE_WEBSITE") or (
+        CONFIG.read_text().strip() if CONFIG.exists() else ""
+    )
+    root = Path(value)
+    require(
+        root.is_absolute() and root.name == "Website" and root.is_dir() and root.resolve() == root,
+        "Run cave-publish setup with the absolute path to Website (no symlinks)",
+    )
+    if args.cmd == "new":
+        return new(root, "blog" if args.kind == "larp" else args.kind, args.title)
+    result, changes = plan(root, static())
+    if args.cmd == "status":
+        print(git("status", "--short", "--branch"))
+    elif args.cmd == "preview":
+        if args.files:
+            offline(result)
+        else:
+            preview(result, args.port)
+    elif args.cmd == "sync" and not args.dry_run:
+        sync(result, changes)
+    elif args.cmd == "publish":
+        publish(result, changes, args.site)
+    elif args.cmd == "check":
+        print("Build and internal links OK")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, EOFError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        pass

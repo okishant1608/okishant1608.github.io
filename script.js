@@ -8,8 +8,8 @@ if (opener && rooms) {
   });
 }
 
-if (location.hash === '#larp' && opener && rooms) {
+if (['#larp', '#projects', '#bookmarks'].includes(location.hash) && opener && rooms) {
   rooms.hidden = false;
   opener.setAttribute('aria-expanded', 'true');
-  document.getElementById('larp').open = true;
+  document.getElementById(location.hash.slice(1)).open = true;
 }
