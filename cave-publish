@@ -89,8 +89,8 @@ def confirm(word):
     require(input(f"Type {word} to continue: ") == word, "Cancelled.")
 
 
-def sync(result, changes):
-    if any(p not in result for p in changes):
+def sync(result, changes, *, removal_confirmed=False):
+    if not removal_confirmed and any(p not in result for p in changes):
         confirm("REMOVE")
     for p in sorted(changes, key=lambda p: p == MANIFEST):
         path = safe(p)
@@ -148,13 +148,12 @@ def preview(files, port):
             server.serve_forever()
 
 
-def publish(result, changes, selected):
-    require(git("branch", "--show-current") == "main", "Merge reviewed code into main first.")
+def check_destination():
+    branch = git("branch", "--show-current")
     require(
-        git("rev-parse", "HEAD") == git("rev-parse", "origin/main"),
-        "Review local commits or fast-forward main first.",
+        branch == "main",
+        f"Current branch is {branch or 'detached HEAD'}. Merge reviewed code into main first.",
     )
-    require(not git("diff", "--cached", "--name-only"), "Review staged files first.")
     require(
         git("remote", "get-url", "--push", "--all", "origin")
         in (
@@ -163,12 +162,22 @@ def publish(result, changes, selected):
         ),
         "Check origin URL.",
     )
+
+
+def review(result, selected):
+    check_destination()
+    require(
+        git("rev-parse", "HEAD") == git("rev-parse", "origin/main"),
+        "Review local commits or fast-forward main first.",
+    )
+    require(not git("diff", "--cached", "--name-only"), "Review staged files first.")
     # Only stage exact output paths. Include previously synced but uncommitted files.
     managed = set(manifest(result)) | FIXED | {MANIFEST}
     managed.update(git("ls-tree", "-r", "--name-only", "HEAD", "entries").splitlines())
     for p in selected:
         require(
-            p in result and p not in managed - {"index.html"}, "Select a static site file: " + p
+            p in result and p not in managed - {"index.html"},
+            "Select a static site file: " + p,
         )
         managed.add(p)
     if "index.html" not in selected:
@@ -188,40 +197,58 @@ def publish(result, changes, selected):
     unselected = set(result) - tracked - managed
     require(
         not unselected,
-        "Review new site files and include them with --site: " + str(sorted(unselected)),
+        "Review new site files and include them with --site: "
+        + str(sorted(unselected)),
     )
-    paths = []
+    paths = {}
     for p in sorted(managed):
-        before = subprocess.check_output(["git", "show", "HEAD:" + p]) if p in tracked else None
+        before = (
+            subprocess.check_output(["git", "show", "HEAD:" + p])
+            if p in tracked
+            else None
+        )
         after = result.get(p)
         if after == before:
             continue
-        paths.append(p)
-        print("Publish", p)
+        diff = ""
         if p.endswith(
             (".html", ".css", ".xml", ".json", ".js", ".md", ".txt")
         ) and not p.startswith("entries/math/"):
-            print(
-                "".join(
-                    difflib.unified_diff(
-                        (before or b"").decode().splitlines(True),
-                        (after or b"").decode().splitlines(True),
-                    )
+            diff = "".join(
+                difflib.unified_diff(
+                    (before or b"").decode().splitlines(True),
+                    (after or b"").decode().splitlines(True),
+                    p,
+                    p,
                 )
             )
+        paths[p] = {
+            "action": "remove"
+            if after is None
+            else "add"
+            if before is None
+            else "update",
+            "diff": diff,
+            "digest": hashlib.sha256(after).hexdigest() if after is not None else None,
+        }
     require(paths, "Nothing to publish.")
     for p in paths:
-        if p in result and p.endswith((".html", ".css", ".js", ".xml", ".txt", ".md", ".json")):
-            require(str(Path.home()).encode() + b"/" not in result[p], "Personal path in " + p)
+        if p in result and p.endswith(
+            (".html", ".css", ".js", ".xml", ".txt", ".md", ".json")
+        ):
+            require(
+                str(Path.home()).encode() + b"/" not in result[p],
+                "Personal path in " + p,
+            )
     require(
         not (set(git("diff", "--name-only").splitlines()) - managed),
         "Review unrelated tracked edits before publishing.",
     )
-    print("Destination: origin/main. Uploading marked notes and selected edits.")
-    if any(p not in result for p in paths) and not any(p not in result for p in changes):
-        confirm("REMOVE")
-    confirm("COMMIT")
-    sync(result, changes)
+    return paths
+
+
+def commit_site(result, changes, paths):
+    sync(result, changes, removal_confirmed=True)
     for p in paths:
         require(
             (safe(p).read_bytes() if safe(p).exists() else None) == result.get(p),
@@ -229,11 +256,28 @@ def publish(result, changes, selected):
         )
     git("add", "-A", "--", *paths)
     require(
-        set(git("diff", "--cached", "--no-renames", "--name-only", "-z").strip("\0").split("\0"))
+        set(
+            git("diff", "--cached", "--no-renames", "--name-only", "-z")
+            .strip("\0")
+            .split("\0")
+        )
         == set(paths),
         "Review staged files.",
     )
     print(git("commit", "-m", "Update cave", "--", *paths))
+    return git("rev-parse", "HEAD")
+
+
+def publish(result, changes, selected):
+    paths = review(result, selected)
+    for p, item in paths.items():
+        print("Publish", p)
+        print(item["diff"])
+    print("Destination: origin/main. Uploading marked notes and selected edits.")
+    if any(p not in result for p in set(paths) | set(changes)):
+        confirm("REMOVE")
+    confirm("COMMIT")
+    commit_site(result, changes, paths)
     confirm("PUSH")
     subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
 

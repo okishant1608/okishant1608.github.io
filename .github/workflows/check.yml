@@ -15,5 +15,7 @@ jobs:
         run: |
           /usr/bin/python3 cave-publish check --static
           /usr/bin/python3 _tools/test_workflow.py -v
+          /usr/bin/python3 _tools/test_editor.py -v
+          node --check _tools/editor.js
           for f in script.js projects/mandelbrot/*.js; do node --check "$f"; done
           node -e "new WebAssembly.Module(require('fs').readFileSync('projects/mandelbrot/mandelbrot.wasm'))"

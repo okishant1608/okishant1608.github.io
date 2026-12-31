@@ -222,8 +222,8 @@ def block(home, name, value):
     return home.split(start)[0] + start + value + end + home.split(end)[1]
 
 
-def build(root, home):
-    notes, assets = collect(root)
+def build(root, home, *, collection=None):
+    notes, assets = collect(root) if collection is None else collection
     files = {}
     rss = ET.Element("rss", version="2.0")
     channel = ET.SubElement(rss, "channel")

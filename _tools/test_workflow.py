@@ -1,12 +1,16 @@
 """End-to-end regression tests. All writes are inside a disposable checkout."""
 
+import contextlib
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import editor
 from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -177,6 +181,78 @@ int x = 1; // [[ignored]]
         self.cli("sync", answers="REMOVE\n")
         self.assertFalse(entry.exists())
         self.cli("check", "--static")
+
+    def test_editor_publish(self):
+        self.git("init", "-b", "main")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "user.name", "fixture")
+        self.git(
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/okishant1608/okishant1608.github.io.git",
+        )
+        self.git("add", ".")
+        self.git("commit", "-m", "baseline")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.blog.write_text(self.approved + "Hello.")
+        app = editor.Editor(self.site, self.website)
+        with (
+            contextlib.chdir(self.site),
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(
+                editor, "cli", runpy.run_path(str(self.site / "cave-publish"))
+            ),
+        ):
+            self.git("switch", "-qc", "feature")
+            with self.assertRaisesRegex(ValueError, "feature"):
+                app.action({"action": "review"})
+            self.git("switch", "-q", "main")
+            review = app.action({"action": "review"})
+            self.assertIn("index.html", review["paths"])
+            self.assertEqual(self.git("log", "-1", "--format=%s"), "baseline")
+            self.blog.write_text(self.approved + "Updated.")
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                app.action({"action": "commit", "token": review["token"]})
+            review = app.action({"action": "review"})
+            pending = app.action({"action": "commit", "token": review["token"]})
+            self.assertEqual(pending["commit"], self.git("rev-parse", "HEAD"))
+            self.assertNotEqual(pending["commit"], self.git("rev-parse", "origin/main"))
+            push = {
+                "action": "push",
+                "commit": pending["commit"],
+                "token": pending["token"],
+            }
+            with self.assertRaises(ValueError):
+                app.action({**push, "token": review["token"]})
+            run = subprocess.run
+            sent = []
+
+            def simulate(args, **kwargs):
+                if args[:2] == ["git", "push"]:
+                    sent.append(args)
+                    return subprocess.CompletedProcess(args, 1 if len(sent) == 1 else 0)
+                return run(args, **kwargs)
+
+            with mock.patch.object(subprocess, "run", simulate):
+                with self.assertRaisesRegex(ValueError, "Push failed"):
+                    app.action(push)
+                self.assertEqual(app.action({"action": "review"}), pending)
+                self.assertEqual(app.action(push)["pushed"], pending["commit"])
+                self.assertEqual(
+                    sent[-1],
+                    ["git", "push", "origin", pending["commit"] + ":refs/heads/main"],
+                )
+                with self.assertRaises(ValueError):
+                    app.action(push)
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.blog.write_text(
+                self.approved.replace("publish: true", "publish: false")
+            )
+            review = app.action({"action": "review"})
+            self.assertTrue(review["removals"])
+            with self.assertRaisesRegex(ValueError, "removals"):
+                app.action({"action": "commit", "token": review["token"]})
 
     def test_publish(self):
         self.git("init", "-b", "main")

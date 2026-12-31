@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cave Editor</title>
+<link rel="stylesheet" href="/editor.css">
+<script src="/editor.js" defer></script>
+</head>
+<body>
+<header><strong>Cave Editor</strong><span>● &nbsp; Local workspace</span><button id="undo" disabled>Undo edit</button><button id="help">Publishing guide</button><button id="publish">Publish to GitHub</button></header>
+<main>
+<aside><h2>Homepage</h2><nav id="rooms"></nav><h2>Writing</h2><div id="create"></div><nav id="notes"></nav></aside>
+<section id="work">
+<div class="row"><small id="crumb">Homepage</small><small id="dirty"></small></div>
+<h1 id="heading">Opening editor…</h1>
+<form id="form"></form>
+<footer><div role="status" id="message"></div><div class="row"><button id="reset">Reset form</button><button id="preview">Preview</button><button id="save" class="primary">Save locally</button></div></footer>
+</section>
+</main>
+<dialog id="viewer"><div class="row"><b>Local preview</b><button id="size">Mobile width</button><button class="close">Close</button></div><iframe sandbox="allow-same-origin" title="Site preview"></iframe></dialog>
+<dialog id="release" aria-labelledby="releaseTitle">
+<div class="row"><small>okishant1608/okishant1608.github.io · main</small><button id="cancelRelease">Close</button></div>
+<h1 id="releaseTitle">Review changes</h1><p id="releaseStatus" role="status"></p>
+<div id="changes"></div><div id="releaseActions" class="row"></div>
+</dialog>
+<dialog id="guide"><button class="close">Close</button><h1>From draft to website</h1>
+<p>Homepage edits save to index.html. Writing saves in your configured Obsidian Website folder. Drafts stay out of the build. Marking a note ready includes it in the next build alongside all other ready notes.</p>
+<p>In the website folder, review the complete site with <code>./cave-publish preview</code>. Stop it with Ctrl+C.</p>
+<p>Publishing requires the reviewed workflow on main. Click <b>Publish to GitHub</b> after saving. Review the changes before confirming the commit and push. Check GitHub Pages after publishing.</p>
+<p>Undo restores the last edit to an existing file in this session. New notes stay in your Website folder.</p></dialog>
+</body></html>
